@@ -18,6 +18,16 @@
     { id: 'stars',    icon: '✨', name: 'Watch the stars',    title: 'The stars over Paris',    line: '“Look up.” I find you a constellation and name it after you.' }
   ];
 
+  const SKINS = ['#f8dfca', '#eec3a0', '#c99367', '#8d5a3c'];
+  const SKIN_NAMES = ['Light', 'Tan', 'Olive', 'Deep'];
+  const HAIR_COLORS = ['#2a1c1a', '#5b3a26', '#d9a85c', '#b4532f'];
+  const HAIR_COLOR_NAMES = ['Black', 'Brown', 'Blonde', 'Red'];
+  const OUTFITS = ['#a8433a', '#3d5f8c', '#2f6b57', '#6d3f8a'];
+  const OUTFIT_NAMES = ['Red', 'Blue', 'Green', 'Plum'];
+  const HAIR_STYLES = ['Short', 'Long', 'Bun', 'Curly'];
+  const DEFAULT_YOU = { s: 1, h: 0, c: 0, o: 1 };
+  const DEFAULT_THEM = { s: 0, h: 1, c: 1, o: 0 };
+
   const DEFAULT_CUP = 'You still owe me a coffee from our first call.';
   const DEFAULT_TOWER = 'The tower is already lit for you.';
   const DEFAULT_Q = 'Will you go out with me?';
@@ -132,6 +142,65 @@
     });
   });
 
+  /* ---------- characters ---------- */
+  function lookIdx(v, d) { v = parseInt(v, 10); return (v >= 0 && v <= 3) ? v : d; }
+  function normLook(l, d) {
+    l = l || {};
+    return { s: lookIdx(l.s, d.s), h: lookIdx(l.h, d.h), c: lookIdx(l.c, d.c), o: lookIdx(l.o, d.o) };
+  }
+
+  function hairSVG(style, color) {
+    const cap = `<path d="M-18.2 -2 A18.2 18.2 0 0 1 18.2 -2 Q12 -3 8 -6 Q2 -2 -6 -5 Q-13 -3 -18.2 -2 Z" fill="${color}"/>`;
+    if (style === 1) {
+      return {
+        back: `<path d="M-19 -4 Q-23 14 -20 33 Q-15 37 -10 32 L-10 -2 Q0 -8 10 -2 L10 32 Q15 37 20 33 Q23 14 19 -4 Z" fill="${color}"/>`,
+        front: cap
+      };
+    }
+    if (style === 2) {
+      return { back: `<circle cx="0" cy="-23" r="8.5" fill="${color}"/>`, front: cap };
+    }
+    if (style === 3) {
+      return {
+        back: `<circle cx="-13" cy="-10" r="10" fill="${color}"/><circle cx="0" cy="-15" r="11.5" fill="${color}"/><circle cx="13" cy="-10" r="10" fill="${color}"/>`,
+        front: `<path d="M-17 -4 A17 17 0 0 1 17 -4 Q8 -9 0 -8 Q-9 -9 -17 -4 Z" fill="${color}"/>`
+      };
+    }
+    return { back: '', front: cap };
+  }
+
+  function personBody(look, dir) {
+    const skin = SKINS[look.s], hair = HAIR_COLORS[look.c], outfit = OUTFITS[look.o];
+    const hs = hairSVG(look.h, hair);
+    return `<g class="person">
+      <rect class="leg legL" x="-15" y="96" width="11" height="33" rx="5.5" fill="#2b2540"/>
+      <rect class="leg legR" x="4" y="96" width="11" height="33" rx="5.5" fill="#2b2540"/>
+      <rect x="-17" y="126" width="15" height="8" rx="4" fill="#120f24"/>
+      <rect x="2" y="126" width="15" height="8" rx="4" fill="#120f24"/>
+      <g class="torso">
+        <path d="M-20 58 Q-20 50 -12 50 L12 50 Q20 50 20 58 L22 100 Q0 105 -22 100 Z" fill="${outfit}"/>
+        <path d="M-6 51 L0 62 L6 51" fill="none" stroke="rgba(255,255,255,.4)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
+        <path d="M${18 * dir} 64 L${39 * dir} 85" stroke="${outfit}" stroke-width="9" stroke-linecap="round" fill="none"/>
+        <circle cx="${41 * dir}" cy="86" r="5.2" fill="${skin}"/>
+        <g transform="translate(0,36)">
+          ${hs.back}
+          <circle r="18" fill="${skin}"/>
+          ${hs.front}
+          <circle cx="-6" cy="2" r="1.9" fill="#2a1c1a"/><circle cx="6" cy="2" r="1.9" fill="#2a1c1a"/>
+          <path d="M-4.5 8 Q0 12.5 4.5 8" fill="none" stroke="#7d4136" stroke-width="1.9" stroke-linecap="round"/>
+          <circle cx="-11.5" cy="7.5" r="2.6" fill="rgba(226,100,100,.3)"/><circle cx="11.5" cy="7.5" r="2.6" fill="rgba(226,100,100,.3)"/>
+        </g>
+      </g>
+    </g>`;
+  }
+
+  function coupleSVG(them, you) {
+    return `<svg class="couple-svg" viewBox="0 0 180 140" aria-hidden="true">
+      <g transform="translate(50,4)">${personBody(them, 1)}</g>
+      <g transform="translate(130,4)">${personBody(you, -1)}</g>
+    </svg>`;
+  }
+
   /* ---------- draft ---------- */
   function loadDraft() {
     let d = {};
@@ -141,7 +210,8 @@
       to: clean(d.to, 24), from: clean(d.from, 24), city: clean(d.city, 30),
       moments: Array.isArray(d.moments) ? d.moments.filter(m => ids.includes(m)) : ['cafe', 'lock'],
       cupNote: clean(d.cupNote, 180), towerNote: clean(d.towerNote, 180),
-      question: clean(d.question, 120), yesLabel: clean(d.yesLabel, 24)
+      question: clean(d.question, 120), yesLabel: clean(d.yesLabel, 24),
+      you: normLook(d.you, DEFAULT_YOU), them: normLook(d.them, DEFAULT_THEM)
     };
   }
   let draft = loadDraft();
@@ -192,12 +262,35 @@
       </div>`;
   }
 
+  function lookPanel(who, title, look) {
+    const dot = (kind, i, color, label) =>
+      `<button type="button" class="sw${look[kind] === i ? ' on' : ''}" data-who="${who}" data-kind="${kind}" data-val="${i}" title="${label}" aria-label="${label}" aria-pressed="${look[kind] === i}" style="--c:${color}"></button>`;
+    const styleBtn = (i, label) =>
+      `<button type="button" class="sw-text${look.h === i ? ' on' : ''}" data-who="${who}" data-kind="h" data-val="${i}" aria-pressed="${look.h === i}">${label}</button>`;
+    return `<div class="look-panel">
+      <h3>${title}</h3>
+      <div class="look-row"><span>Skin</span><div class="sws">${SKINS.map((c, i) => dot('s', i, c, SKIN_NAMES[i])).join('')}</div></div>
+      <div class="look-row"><span>Hair</span><div class="sws">${HAIR_STYLES.map((n, i) => styleBtn(i, n)).join('')}</div></div>
+      <div class="look-row"><span>Color</span><div class="sws">${HAIR_COLORS.map((c, i) => dot('c', i, c, HAIR_COLOR_NAMES[i])).join('')}</div></div>
+      <div class="look-row"><span>Outfit</span><div class="sws">${OUTFITS.map((c, i) => dot('o', i, c, OUTFIT_NAMES[i])).join('')}</div></div>
+    </div>`;
+  }
+
   function builderWho() {
     return `<p class="kicker">STEP 2 OF 5</p>
-      <h1>Who is it for?</h1>
-      <div class="field"><label for="f-to">Their first name</label><input id="f-to" maxlength="24" autocomplete="off" placeholder="Emily" value="${esc(draft.to)}"></div>
-      <div class="field"><label for="f-from">Your name</label><input id="f-from" maxlength="24" autocomplete="off" placeholder="Jake" value="${esc(draft.from)}"></div>
+      <h1>Make the two of you</h1>
+      <p class="sub">Add your names and their city. Then choose how you both look on the date.</p>
+      <div class="field-grid">
+        <div class="field"><label for="f-to">Their first name</label><input id="f-to" maxlength="24" autocomplete="off" placeholder="Emily" value="${esc(draft.to)}"></div>
+        <div class="field"><label for="f-from">Your name</label><input id="f-from" maxlength="24" autocomplete="off" placeholder="Jake" value="${esc(draft.from)}"></div>
+      </div>
       <div class="field"><label for="f-city">Their city</label><span class="help">Their flight to Paris leaves from here.</span><input id="f-city" maxlength="30" autocomplete="off" placeholder="Chicago" value="${esc(draft.city)}"></div>
+      <div class="look-preview" id="lookPreview">${coupleSVG(draft.them, draft.you)}</div>
+      <p class="look-cap">You two, hand in hand. Pick a look for each of you.</p>
+      <div class="looks">
+        ${lookPanel('them', 'Their look', draft.them)}
+        ${lookPanel('you', 'Your look', draft.you)}
+      </div>
       <div class="builder-actions"><span></span><button class="btn primary" id="next"${whoReady() ? '' : ' disabled'}>Continue</button></div>`;
   }
 
@@ -226,7 +319,8 @@
       moments: MOMENTS.map(m => m.id).filter(id => draft.moments.includes(id)),
       cupNote: draft.cupNote.trim(), towerNote: draft.towerNote.trim(),
       question: draft.question.trim() || DEFAULT_Q,
-      yesLabel: draft.yesLabel.trim() || 'Yes'
+      yesLabel: draft.yesLabel.trim() || 'Yes',
+      you: draft.you, them: draft.them
     };
   }
 
@@ -305,6 +399,20 @@
           $('#next').disabled = !whoReady();
         });
       });
+      const looks = $('.looks', app);
+      if (looks) looks.addEventListener('click', (e) => {
+        const b = e.target.closest('.sw,.sw-text');
+        if (!b) return;
+        draft[b.dataset.who][b.dataset.kind] = parseInt(b.dataset.val, 10);
+        saveDraft();
+        b.parentElement.querySelectorAll('button').forEach(x => {
+          const on = x === b;
+          x.classList.toggle('on', on);
+          x.setAttribute('aria-pressed', on);
+        });
+        const pv = $('#lookPreview');
+        if (pv) pv.innerHTML = coupleSVG(draft.them, draft.you);
+      });
       $('#next').addEventListener('click', () => { if (whoReady()) location.hash = '#/make/3'; });
       const first = $('#f-to');
       if (first && !draft.to) setTimeout(() => { try { first.focus(); } catch (e) { /* ignore */ } }, 100);
@@ -360,9 +468,64 @@
       cupNote: clean(d.cupNote, 180) || DEFAULT_CUP,
       towerNote: clean(d.towerNote, 180) || DEFAULT_TOWER,
       question: clean(d.question, 120) || DEFAULT_Q,
-      yesLabel: clean(d.yesLabel, 24) || 'Yes'
+      yesLabel: clean(d.yesLabel, 24) || 'Yes',
+      you: normLook(d.you, DEFAULT_YOU), them: normLook(d.them, DEFAULT_THEM)
     };
   }
+
+  let walkX = 50, walkDir = 1, walkHeld = 0, walkRaf = 0;
+
+  function applyWalk(pos) {
+    pos.style.left = walkX + '%';
+    pos.style.transform = 'translateX(-50%) scaleX(' + (walkDir < 0 ? -1 : 1) + ')';
+  }
+
+  function startWalk() {
+    if (walkRaf) cancelAnimationFrame(walkRaf);
+    walkHeld = 0;
+    const pos = $('#couplePos');
+    if (pos) { applyWalk(pos); pos.classList.remove('walk'); }
+    const tick = () => {
+      const el = $('#couplePos');
+      if (!el) { walkRaf = 0; return; }
+      if (walkHeld) {
+        walkDir = walkHeld;
+        walkX = Math.max(7, Math.min(93, walkX + walkDir * 0.16));
+        applyWalk(el);
+        el.classList.add('walk');
+      } else el.classList.remove('walk');
+      walkRaf = requestAnimationFrame(tick);
+    };
+    walkRaf = requestAnimationFrame(tick);
+  }
+
+  function bindJoy() {
+    [['joyL', -1], ['joyR', 1]].forEach(pair => {
+      const b = $('#' + pair[0]);
+      if (!b) return;
+      b.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        walkHeld = pair[1];
+        try { b.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+      });
+      const up = () => { if (walkHeld === pair[1]) walkHeld = 0; };
+      b.addEventListener('pointerup', up);
+      b.addEventListener('pointercancel', up);
+      b.addEventListener('lostpointercapture', up);
+    });
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const t = e.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+    if (!$('#couplePos')) return;
+    walkHeld = e.key === 'ArrowLeft' ? -1 : 1;
+  });
+  document.addEventListener('keyup', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    if (walkHeld) walkHeld = 0;
+  });
 
   function renderGift(code) {
     let raw;
@@ -375,8 +538,15 @@
     app.innerHTML = `<div class="gift" id="gift">
       ${sceneHTML()}
       <div class="gift-top"><a class="brand" href="#/">✦ A Date in Paris</a><span class="free-tag">free</span></div>
+      <div class="couple-pos" id="couplePos">${coupleSVG(gift.them, gift.you)}</div>
+      <div class="joy" aria-label="Walk the couple">
+        <button type="button" class="joy-btn" id="joyL" aria-label="Walk left">◀</button>
+        <button type="button" class="joy-btn" id="joyR" aria-label="Walk right">▶</button>
+      </div>
       <main class="gift-stage" id="giftStage"></main>
     </div>`;
+    bindJoy();
+    startWalk();
     drawGift();
     window.scrollTo(0, 0);
   }
