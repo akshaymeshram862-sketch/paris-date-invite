@@ -473,27 +473,45 @@
     };
   }
 
-  let walkX = 50, walkDir = 1, walkHeld = 0, walkRaf = 0;
+  let walkX = 50, walkDir = 1, walkHeld = 0, walkRaf = 0, walkTarget = null;
+  let speechTimer = 0, talkSeq = 0, tapTurn = 0, tapIdx = 0;
+
+  function placeSpeech() {
+    const b = $('#speech');
+    if (!b || b.hidden) return;
+    const w = b.offsetWidth || 220;
+    const x = Math.max(w / 2 + 8, Math.min(window.innerWidth - w / 2 - 8, walkX / 100 * window.innerWidth));
+    b.style.left = x + 'px';
+  }
 
   function applyWalk(pos) {
     pos.style.left = walkX + '%';
     pos.style.transform = 'translateX(-50%) scaleX(' + (walkDir < 0 ? -1 : 1) + ')';
+    placeSpeech();
   }
 
   function startWalk() {
     if (walkRaf) cancelAnimationFrame(walkRaf);
     walkHeld = 0;
+    walkTarget = null;
     const pos = $('#couplePos');
     if (pos) { applyWalk(pos); pos.classList.remove('walk'); }
     const tick = () => {
       const el = $('#couplePos');
       if (!el) { walkRaf = 0; return; }
+      let moving = false;
       if (walkHeld) {
+        walkTarget = null;
         walkDir = walkHeld;
         walkX = Math.max(7, Math.min(93, walkX + walkDir * 0.16));
-        applyWalk(el);
-        el.classList.add('walk');
-      } else el.classList.remove('walk');
+        moving = true;
+      } else if (walkTarget != null) {
+        const d = walkTarget - walkX;
+        if (Math.abs(d) <= 0.3) { walkX = walkTarget; walkTarget = null; }
+        else { walkDir = d > 0 ? 1 : -1; walkX += walkDir * Math.min(0.34, 0.07 + Math.abs(d) * 0.06); moving = true; }
+      }
+      applyWalk(el);
+      el.classList.toggle('walk', moving);
       walkRaf = requestAnimationFrame(tick);
     };
     walkRaf = requestAnimationFrame(tick);
@@ -527,6 +545,137 @@
     if (walkHeld) walkHeld = 0;
   });
 
+  const STEP_TALK = {
+    cafe: { them: ['Is this seat taken?', 'I read your note under my cup.'], you: ['{to}, I still owe you that coffee.', 'Two cups. One note. Read it.'] },
+    flowers: { them: ['Are those for me?', 'They smell like Paris.'], you: ['For the prettiest traveller.', 'Hold them. Hold my hand too.'] },
+    crepes: { them: ['You have chocolate on your nose.', 'Share it with me?'], you: ['Careful, they are hot.', 'One bite for you, one for me.'] },
+    book: { them: ['Pick one for me?', 'Read it with me this week.'], you: ['I pick this one for you.', 'We read them in the same week.'] },
+    painted: { them: ['He gave us one eyebrow each!', 'Sit still. Smile.'], you: ['Best two minutes of my night.', 'We look good in paint.'] },
+    booth: { them: ['One serious. Three silly!', 'Again! This one is my favourite.'], you: ['Say cheese, {to}.', 'One more. For the fridge.'] },
+    carousel: { them: ['Hold my hand when it starts!', 'I pick the white horse.'], you: ['I have your hand. Always.', 'Pick a horse. I am right next to you.'] },
+    boat: { them: ['The city is glowing.', 'Slow down, boat.'], you: ['Look at the tower, {to}.', 'Stay close. It is cold on the water.'] },
+    lock: { them: ['Our names on one lock.', 'One click and it is forever.'], you: ['Tap the lock, {to}.', 'The river keeps it safe.'] },
+    dance: { them: ['No music. Only the river.', 'Dance with me, {from}.'], you: ['Your hand in mine. That is enough.', 'One step left, one step right.'] },
+    stars: { them: ['Look up!', 'Name one after me.'], you: ['That one is you, {to}.', 'I name the bright one after you.'] }
+  };
+
+  function talkKey() { return steps[gi] === 'finale' ? (answered ? 'finaleYes' : 'finale') : steps[gi]; }
+
+  function fillLine(s) {
+    const g = gift || { to: 'you', from: 'me', city: 'your city' };
+    return String(s).replace(/\{to\}/g, g.to).replace(/\{from\}/g, g.from).replace(/\{city\}/g, g.city);
+  }
+
+  function linesFor(key) {
+    const g = gift || { to: 'you', from: 'me', city: 'your city', question: DEFAULT_Q };
+    if (key === 'invite') return {
+      them: ['Is this really for me?', 'I got your invitation, {from}.', 'Paris? Tonight?'],
+      you: ['{to}, will you come to Paris with me?', 'I saved you the window seat.', 'Say yes. The tower is already lit.']
+    };
+    if (key === 'ticket') return {
+      them: ['{city} to Paris. I can’t believe it.', 'I have my ticket. Let’s go.'],
+      you: ['Gate is open, {to}. Stay close to me.', 'One night in Paris. Just us two.']
+    };
+    if (key === 'finale') return {
+      them: ['Look how the tower glows.', 'I had the best night, {from}.'],
+      you: [g.question, 'The tower is listening, {to}.']
+    };
+    if (key === 'finaleYes') return {
+      them: ['Yes! A thousand times yes!', 'Paris, for real. One day.'],
+      you: ['You just made me the happiest.', 'Paris, for real. One day.']
+    };
+    return STEP_TALK[key] || {
+      them: ['What a night in Paris.', 'Stay close to me, {from}.'],
+      you: ['Come on, {to}. Next stop.', 'Stay with me. The night is young.']
+    };
+  }
+
+  function sayLine(who, text, ms) {
+    const b = $('#speech'), whoEl = $('#speechWho'), txtEl = $('#speechText');
+    if (!b || !gift) return;
+    whoEl.textContent = who === 'you' ? gift.from : gift.to;
+    txtEl.textContent = text;
+    b.className = 'speech ' + (who === 'you' ? 'by-you' : 'by-them');
+    b.hidden = false;
+    b.style.animation = 'none';
+    void b.offsetWidth;
+    b.style.animation = '';
+    placeSpeech();
+    clearTimeout(speechTimer);
+    speechTimer = setTimeout(() => { b.hidden = true; }, ms || 4600);
+  }
+
+  function tapTalk() {
+    const L = linesFor(talkKey());
+    const who = tapTurn++ % 2 ? 'you' : 'them';
+    const arr = L[who] || [];
+    if (!arr.length) return;
+    sayLine(who, fillLine(arr[tapIdx++ % arr.length]));
+  }
+
+  function replyTo(text) {
+    const g = gift, t = String(text).toLowerCase();
+    if (/\b(yes|yeah|yep|oui|sure|of course)\b/.test(t)) return 'Yes! I was hoping you would say that.';
+    if (/\b(love|adore)\b/.test(t)) return 'I love you too, ' + g.to + '. More than Paris.';
+    if (/\bmiss\b/.test(t)) return 'I miss you too. Come here.';
+    if (/\b(hi|hello|hey|salut|bonjour)\b/.test(t)) return 'Hi, ' + g.to + '! I am so happy you are here.';
+    if (/\b(coffee|cafe|café)\b/.test(t)) return 'Next coffee is on me. You still owe me one.';
+    if (/\b(paris|tower|eiffel)\b/.test(t)) return 'Paris with you. One day, for real.';
+    if (/\b(no|not yet)\b/.test(t)) return 'Take your time. I will wait right here.';
+    if (/\?\s*$/.test(t)) return 'Hmm… hold my hand and find out.';
+    const arr = ['I am listening. Tell me more.', 'That made me smile, ' + g.to + '.', 'Come closer. I want to hear it.', 'You have my whole attention.'];
+    return arr[text.length % arr.length];
+  }
+
+  function talkSend(text) {
+    if (!gift || !text) return;
+    sayLine('them', text, 4600);
+    const seq = ++talkSeq;
+    setTimeout(() => { if (seq === talkSeq && gift) sayLine('you', replyTo(text), 5200); }, 850);
+  }
+
+  function bindTalk() {
+    const pos = $('#couplePos');
+    if (pos) {
+      pos.addEventListener('click', tapTalk);
+      pos.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tapTalk(); }
+      });
+    }
+    const btn = $('#talkBtn'), panel = $('#talkPanel'), form = $('#talkForm'), input = $('#talkInput');
+    if (btn && panel) {
+      btn.addEventListener('click', () => {
+        const open = panel.hidden;
+        panel.hidden = !open;
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open && input) setTimeout(() => { try { input.focus(); } catch (e) { /* ignore */ } }, 60);
+      });
+      panel.addEventListener('click', (e) => {
+        const chip = e.target.closest('[data-say]');
+        if (chip) { e.preventDefault(); talkSend(chip.dataset.say); }
+      });
+      panel.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') { panel.hidden = true; btn.setAttribute('aria-expanded', 'false'); btn.focus(); }
+      });
+    }
+    if (form && input) {
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const t = clean(input.value, 120);
+        if (!t) return;
+        input.value = '';
+        talkSend(t);
+      });
+    }
+    const root = $('#gift');
+    if (root) root.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button,a,input,textarea,form,.g-card,.couple-pos,.gift-top')) return;
+      walkTarget = Math.max(7, Math.min(93, e.clientX / window.innerWidth * 100));
+    });
+  }
+
+  window.addEventListener('resize', placeSpeech);
+
   function renderGift(code) {
     let raw;
     try { raw = JSON.parse(b64d(code)); } catch (e) { return renderBroken(); }
@@ -538,14 +687,31 @@
     app.innerHTML = `<div class="gift" id="gift">
       ${sceneHTML()}
       <div class="gift-top"><a class="brand" href="#/">✦ A Date in Paris</a><span class="free-tag">free</span></div>
-      <div class="couple-pos" id="couplePos">${coupleSVG(gift.them, gift.you)}</div>
-      <div class="joy" aria-label="Walk the couple">
+      <p class="sr-only" id="walkHelp">Tap the ground, hold the arrow buttons, or use the arrow keys to walk. Tap the couple to hear them talk. Use the chat button to speak with them.</p>
+      <div class="couple-pos" id="couplePos" role="button" tabindex="0" aria-label="Talk to ${esc(gift.to)} and ${esc(gift.from)}" aria-describedby="walkHelp">${coupleSVG(gift.them, gift.you)}</div>
+      <div class="speech" id="speech" role="status" aria-live="polite" hidden><b id="speechWho"></b><span id="speechText"></span></div>
+      <div class="joy" role="group" aria-label="Walk and talk" aria-describedby="walkHelp">
         <button type="button" class="joy-btn" id="joyL" aria-label="Walk left">◀</button>
         <button type="button" class="joy-btn" id="joyR" aria-label="Walk right">▶</button>
+        <button type="button" class="joy-btn talk-open" id="talkBtn" aria-label="Talk to the couple" aria-expanded="false" aria-controls="talkPanel">💬</button>
+      </div>
+      <div class="talk-panel" id="talkPanel" hidden>
+        <form class="talk-form" id="talkForm">
+          <label class="sr-only" for="talkInput">Say something to ${esc(gift.from)}</label>
+          <input id="talkInput" maxlength="120" autocomplete="off" placeholder="Say something to ${esc(gift.from)}…">
+          <button type="submit" class="talk-send">Send</button>
+        </form>
+        <div class="talk-chips" role="group" aria-label="Quick messages">
+          <button type="button" data-say="Hi!">Hi!</button>
+          <button type="button" data-say="I miss you">I miss you</button>
+          <button type="button" data-say="I love you">I love you</button>
+          <button type="button" data-say="Yes!">Yes!</button>
+        </div>
       </div>
       <main class="gift-stage" id="giftStage"></main>
     </div>`;
     bindJoy();
+    bindTalk();
     startWalk();
     drawGift();
     window.scrollTo(0, 0);
@@ -638,6 +804,18 @@
     stage.innerHTML = giftMarkup(key);
     bindGift(key);
     if (key === 'finale' && answered) spawnHearts();
+    const sp = $('#speech');
+    if (sp) sp.hidden = true;
+    walkTarget = (gi % 2) ? 34 : 66;
+    tapTurn = 0; tapIdx = 0;
+    const mySeq = ++talkSeq;
+    const autoKey = talkKey();
+    setTimeout(() => {
+      if (mySeq !== talkSeq || !$('#speech')) return;
+      const L = linesFor(autoKey);
+      const line = L.you[gi % L.you.length];
+      sayLine('you', fillLine(line), 3800);
+    }, 650);
   }
 
   function bindGift(key) {
